@@ -1,0 +1,36 @@
+name: Release
+
+# Quando o arquivo VERSION muda na main: cria a tag vX.Y.Z, a GitHub Release e publica a imagem
+# ghcr.io/<organização>/starti-cms-api com a versão e com latest. O repositório starti (plataforma) usa essa imagem.
+on:
+  push:
+    branches: [main]
+    paths: [VERSION]
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Criar tag e release se ainda não existirem
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version="v$(tr -d '[:space:]' < VERSION)"
+          if gh release view "$version" >/dev/null 2>&1; then
+            echo "Release $version já existe."
+          else
+            gh release create "$version" --target "$GITHUB_SHA" --title "$version" --generate-notes
+          fi
+      - name: Publicar a imagem no GitHub Container Registry
+        run: |
+          version="$(tr -d '[:space:]' < VERSION)"
+          image="ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/starti-cms-api"
+          echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+          docker build -t "$image:$version" -t "$image:latest" .
+          docker push "$image:$version"
+          docker push "$image:latest"

@@ -1,0 +1,10 @@
+# API do CMS sozinha para desenvolvimento: docker compose up --build
+# API em http://localhost:5090 · documentação em http://localhost:5090/docs
+# O sistema inteiro sobe pelo repositório starti (plataforma).
+services:
+  cms-api:
+    build: .
+    environment:
+      CMS_ENVIRONMENT: development
+    ports:
+      - "5090:8080"
