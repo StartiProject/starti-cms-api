@@ -1,10 +1,29 @@
 # API do CMS sozinha para desenvolvimento: docker compose up --build
 # API em http://localhost:5090 · documentação em http://localhost:5090/docs
-# O sistema inteiro sobe pelo repositório starti (plataforma).
+# O sistema inteiro sobe pelo repositório starti (plataforma). A chave abaixo é só local, nunca de produção.
 services:
+  db:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: startti
+      POSTGRES_PASSWORD: startti
+      POSTGRES_DB: startti_cms
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U startti -d startti_cms"]
+      interval: 2s
+      retries: 30
+
   cms-api:
     build: .
     environment:
       CMS_ENVIRONMENT: development
+      CMS_DATABASE_URL: postgresql+psycopg://startti:startti@db:5432/startti_cms
+      CMS_JWT_SIGNING_KEY: chave-local-de-desenvolvimento-com-32-bytes
+      CMS_APPLY_MIGRATIONS_ON_STARTUP: "true"
     ports:
       - "5090:8080"
+    depends_on:
+      db:
+        condition: service_healthy
