@@ -22,16 +22,23 @@ Specs, ADRs e o processo ficam no repositório `starti`. O contrato com os outro
 ```
 src/starti_cms_api/main.py      composição da aplicação: a única parte que conhece todas as camadas
 src/starti_cms_api/config.py    configuração lida do ambiente (prefixo CMS_)
-src/starti_cms_api/api/         routers finos
-tests/                          pytest com o TestClient do FastAPI
+src/starti_cms_api/api/         routers finos e a validação do JWT (auth.py)
+src/starti_cms_api/infrastructure/  SQLAlchemy (modelos e sessão) e o Alembic configurado pelo código
+src/starti_cms_api/migrations/  scripts do Alembic, dentro do pacote para irem na imagem
+tests/                          pytest com o TestClient e PostgreSQL real via Testcontainers (precisa de Docker)
 ```
 
-Quando o primeiro caso de uso chegar, as camadas seguem a mesma regra da API .NET, cada uma num pacote:
+Quando um caso de uso tiver regra de negócio, as camadas seguem a mesma regra da API .NET, cada uma num pacote:
 `domain` ← `application` ← (`infrastructure`) ← `api`. Nunca o contrário. Pacote novo só entra com o primeiro
 código que precisa dele.
 
 ## Regras
 
+- **Autenticação (ADR 0016):** quem emite o JWT é a API .NET. Este serviço só valida (HS256, mesma chave em
+  `CMS_JWT_SIGNING_KEY`, emissor e audiência `startti`). As rotas da curadoria exigem `role = curator`: sem token
+  ou com token inválido, `401`; com outro perfil, `403`.
+- **Banco:** próprio (`startti_cms`), nunca as tabelas da API. Toda mudança de modelo vem com migration do Alembic
+  (veja "Migrations").
 - **Router fino:** recebe a requisição, chama o caso de uso e devolve um modelo de resposta (`XxxResponse`, Pydantic).
 - **Tipos em tudo:** `mypy --strict` no CI. Nada de `Any` sem justificar num comentário.
 - **Sem avisos:** o Ruff e o pytest tratam aviso como erro. Não desligue regra sem justificar no `pyproject.toml`.
@@ -48,8 +55,18 @@ código que precisa dele.
 ```bash
 uv sync
 uv run starti-cms-api            # http://localhost:5090, com recarga
-docker compose up --build        # a imagem de produção em http://localhost:5090
+docker compose up --build        # a imagem de produção em http://localhost:5090, com Postgres em :5433
 ```
+
+## Migrations
+
+```bash
+# nova migration (com o banco local de pé); revise o arquivo gerado antes do commit
+uv run python -c "from alembic import command; from starti_cms_api.infrastructure.migrations import alembic_config; \
+  command.revision(alembic_config('postgresql+psycopg://startti:startti@localhost:5433/startti_cms'), autogenerate=True, message='descricao')"
+```
+
+No compose de desenvolvimento, `CMS_APPLY_MIGRATIONS_ON_STARTUP=true` aplica as migrations ao subir.
 
 ## Verificações (o CI roda as mesmas)
 
